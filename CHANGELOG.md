@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Example (**M5StickC PLUS**): `examples/m5stickc_plus/env3_hat.rb` — reads the ENV III HAT (SHT30 temperature / humidity at 0x44 with CRC check, QMP6988 air pressure at 0x70 with the datasheet's floating-point compensation) on the HAT header's own I2C bus (`I2C.new(unit: 1, sda_pin: 0, scl_pin: 26)`, separate from the internal bus) and shows the three values on the LCD in landscape and on the console. Shows "ENV III not found" when the HAT does not answer. _Verified on a physical M5StickC PLUS with runtime 0.4.4: 29.1 C / 49.6 %RH / 1014.8 hPa, stable over 10 readings._
+
 ## [0.4.4] - 2026-10-28
 
 ### Added
