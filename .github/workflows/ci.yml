@@ -306,8 +306,11 @@ jobs:
         run: cd "mruby-${MRUBY_VERSION}" && rake -j"$(sysctl -n hw.ncpu)"
       - name: Build (Linux, in Ubuntu 20.04)
         if: runner.os == 'Linux'
+        # Mount at a multi-letter path: mruby's for_windows? treats any
+        # one-letter top-level directory (/a/ .. /z/, MSYS drive style) as
+        # Windows and would pick the hal-win-* gems.
         run: |
-          docker run --rm -v "$PWD:/w" -w "/w/mruby-${MRUBY_VERSION}" ubuntu:20.04 bash -c '
+          docker run --rm -v "$PWD:/work" -w "/work/mruby-${MRUBY_VERSION}" ubuntu:20.04 bash -c '
             set -e
             export DEBIAN_FRONTEND=noninteractive
             apt-get update && apt-get install -y --no-install-recommends bison build-essential ruby rake
