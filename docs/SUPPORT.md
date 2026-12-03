@@ -34,6 +34,10 @@ prremote が対応しているボード × 機能の一覧と、リリース後�
 ⁵ M5StickC PLUS（ESP32-PICO-D4、内蔵フラッシュ）は M5GO と**同じ esp32 ランタイム**で動く。0.4.1 からは `install -b m5stickc_plus` で esp32 イメージを焼いたうえでボード名を NVS に記録し（READY 行に `board=m5stickc_plus`）、スクリプトが `M5StickCPlus` を参照すると CLI がボードライブラリ（[lib/prremote/boards/m5stickc_plus.rb](../lib/prremote/boards/m5stickc_plus.rb)。電源・LCD プリセット・ボタン・LED・ブザー・IR・RTC）を自動で一緒にコンパイルする。サンプルは [examples/m5stickc_plus/](../examples/m5stickc_plus/)。以下の低レベルの詳細はボードライブラリが吸収している。install は eFuse の SPI pad 設定を読んで SPI_ATTACH するので内蔵フラッシュ機も `EspFlasher` で書ける。LCD は ST7789v2 135x240 で `LCD.new` に `width:`/`height:`/`offset_x:`/`offset_y:` と `madctl:`（BGR ビットを落とす）を渡す。135px 側は 240px の RAM 窓の中で片側 52・反対側 53 の余白なので、その軸をミラーする回転（1 と 2）では offset が 53 になる（52 のままだと端の 1 ライン分が描かれずノイズが見える）。ボードライブラリのプリセットで全 4 回転を `lcd_rotations.rb` により目視確認済み（枠 4 辺が見え、端のノイズなし）。バックライト/パネル電源・Grove 5V は GPIO ではなく AXP192（I2C `0x34`）の LDO2/LDO3/EXTEN で、明示的な有効化が要る（`lcd_hello.rb` / `adc.rb` 参照）。内蔵デバイスはすべて SDA=21/SCL=22 の同一 I2C バス上: AXP192 `0x34`・IMU MPU6886 `0x68`（`imu.rb`）・RTC BM8563 `0x51`（`rtc.rb` / `rtc_sync.rb`、Ruby の `I2C` だけで実装。電源断＋USB 抜去後も時刻保持・VL なしを確認済み）。ボタン A = GPIO37 / B = GPIO39、赤 LED = GPIO10（active-low）、ブザー = GPIO2（パッシブ、PWM で音程）。外部ピンはヘッダ G0/G26/G36-G25（G36 と G25 は同一パッド）と Grove G32/G33。SPI のデフォルトピン（18/23）は M5GO の VSPI で、このボードでは LCD の RST/DC なので**必ずピンを明示**（`spi_loopback.rb` は SPI2 を G26/G32/G33 で使用）。上部ヘッダに挿す HAT の I2C は SDA=G0/SCL=G26 で、内蔵バス（unit 0）と別に `I2C.new(unit: 1, sda_pin: 0, scl_pin: 26)` で開く。ENV III HAT（SHT30 `0x44` + QMP6988 `0x70`）を `env3_hat.rb` で実機確認済み（2026-10-29、ランタイム 0.4.4）。**全項目を実機確認済み**（2026-09-27）。
 ⁶ `IR` クラスは classic ESP32 の RMT で搬送波付きパルス列を送る（NEC エンコードは `hw_wrap.rb`）ので、ランタイムとしては M5GO でも任意ピンで動くが、IR LED を搭載しているのは M5StickC PLUS（GPIO9）のみ。pico 系・esp32c6 では `IR.new` が `RuntimeError` を出す。M5StickC PLUS 実機でスマホカメラ越しに IR LED の発光を確認済み（受信機による NEC デコードは未確認）。
 
+## 既知の制限
+
+- **`TCPSocket#gets` は改行が来るまで返らない**: `readpartial(1)` を 1 バイトずつ呼ぶループで、C 層のタイムアウトは 1 回の読み取りごと（60 秒）。サーバーが改行を送らずにデータを少しずつ送り続けると、いつまでもブロックし得る。mruby/c には `Timeout` もスレッドもないので、気になる場合はスクリプト側で `read_nonblock` と経過時間のチェックでポーリングする。
+
 ## Post-release smoke test
 
 リリース（gem + runtime）を publish した後、手元の実機で以下を確認する。

@@ -4,21 +4,13 @@
 **対応済みのボード／機能の一覧と動作確認手順は [docs/SUPPORT.md](docs/SUPPORT.md)** に移動した。
 実装の経緯は CHANGELOG.md / git log を参照。
 
-## TCPSocket.gets タイムアウト
-
-現状の `gets` は `readpartial(1)` を 1 バイトずつ呼ぶループで、C 層に 60 秒 per-call タイムアウトがある。
-サーバーが改行を送らずデータを drip-feed し続ける場合は永久ブロックし得る。
-
-対処するなら `read_nonblock` + `ready?` + 経過時間チェックの自前ポーリングループで実装する。
-mruby/c には `Timeout` モジュールもスレッドもないため Ruby 層で対処するしかない。
-（2026-06-06 時点: 様子見）
-
 ## mrbc の自動取得・キャッシュ
 
 現状は mrbc をユーザー環境に依存しているが、初回セットアップの障壁になっている。
 ランタイム（`.uf2`）と同様に、実行時に GitHub Releases からダウンロードしてキャッシュする方式を採用する。
 
 - `RUNTIME_VERSION` に対応する mrbc バイナリをランタイムと同じリリースタグに同梱する
+- **mrbc の版はランタイムのリリースタグに固定する**（出力するバイトコードの版がランタイムの mruby/c とずれると動かない。現状は CI と同じ mruby 4.0.0）
 - 対象プラットフォーム: `x86_64-darwin`, `arm64-darwin`, `x86_64-linux`, `aarch64-linux`
 - Linux は glibc 互換性のため Ubuntu 20.04 系でビルドする（または musl で完全静的リンク）
 - キャッシュ済みであれば再ダウンロードしない（UF2 と同じ挙動）
@@ -102,21 +94,12 @@ LCD の表示内容・LED・ボタン・ブザー・IR など、シリアル出�
 
 C 実装の `LCD#draw_line` / `#draw_circle` / `#draw_ellipse` は 0.3.0 でビルド確認済みだが、
 実パネルでの見た目（斜め線の連続性・円/楕円の輪郭欠け・fill のベタ塗り）は未目視。
-検証用スクリプトは [wk/lcd_shapes_c6.rb](../wk/lcd_shapes_c6.rb)（MSP2807 を lcd_hello.rb と同じ配線で接続）。
-M5GO 用は [examples/m5go/lcd_shapes.rb](../examples/m5go/lcd_shapes.rb)。
+検証用スクリプトは M5GO 用の [examples/m5go/lcd_shapes.rb](examples/m5go/lcd_shapes.rb)（配線不要）。
+XIAO ESP32C6 + MSP2807 用の版は手元の `wk/lcd_shapes_c6.rb`（git 管理外）にある。
 （XIAO ESP32C6 の pin_check / pwm / spi_loopback / I2C デフォルト / WiFi・NTP は 0.3.0 で実機検証済み。）
 
 余裕があれば PWM の外部 LED 版（明るさ）・サーボ版（50Hz / duty で角度）、
 SPI の実デバイス版（フラッシュ / SD の JEDEC ID 読み出し）サンプルも追加検討。
-
-## classic esp32（M5GO）TCP/UDPSocket の実機検証（残）
-
-esp32c6 と同じ socket 配線（`HAS_SOCKET` / `HAS_UDP_SOCKET`、`MAX_VM_COUNT=8`、
-lwipopts shadow 対策）を `esp32/main/CMakeLists.txt` と `bindings_esp32.c` に展開済み。
-ビルド確認のみ・M5GO 実機は未検証。検証は WiFi 接続後に
-[examples/m5go/socket_udp.rb](examples/m5go/socket_udp.rb)（クレデンシャルは `wk/` コピーで）を
-エコーサーバ相手に流し、UDP 往復と TCPSocket（`wk/tcp_probe.rb` 相当）を確認する。
-確認できたら [docs/SUPPORT.md](docs/SUPPORT.md) の 🧪 を ✅ に上げる。
 
 ## ESP32 LCD の向き自動補正（任意・優先度低）
 
@@ -126,7 +109,9 @@ ILI9341 を既定で正しい向きにする C 層のパネル種別フラグ化
 ## M5Stack Core2 対応（将来）
 
 同じ esp32 ランタイムで射程内。差分は LCD ピン（CS=5, DC=15, RST なし）と
-**AXP192 電源初期化**（LDO2/DCDC3/GPIO4 を叩かないと画面が点かない）の追加のみ。
+**AXP192 電源初期化**（LDO2/DCDC3/GPIO4 を叩かないと画面が点かない）のみ。
+AXP192 は M5StickC PLUS のボードライブラリ（[lib/prremote/boards/m5stickc_plus.rb](lib/prremote/boards/m5stickc_plus.rb)）で
+Ruby 実装済みなので、それを流用してボードライブラリ `M5StackCore2` を足す形になる（レジスタ設定は Core2 用に変える）。
 タッチ（FT6336U、I2C 0x38）は I2C バインディングで Ruby から読める。
 
 ## 画像表示（`draw_image`）の実装方法検討
@@ -148,4 +133,5 @@ ILI9341 を既定で正しい向きにする C 層のパネル種別フラグ化
   ストリーム読み込みで描画。汎用性が高いが実装コストも大きい。
 - **現行 RLE + デバイス側定数参照（現状維持）**: シンプルだが大きな画像には不向き。
 
-→ **方針未定。実装前に上記トレードオフを再評価する。**
+→ 小さいロゴ程度なら現行の RLE 方式で十分（`examples/m5stickc_plus/logo_spin.rb` は 186 ラン・744 バイト）。
+**写真級の画像を扱う必要が出たときに、上記トレードオフを再評価する。**
