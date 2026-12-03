@@ -4,20 +4,17 @@
 **対応済みのボード／機能の一覧と動作確認手順は [docs/SUPPORT.md](docs/SUPPORT.md)** に移動した。
 実装の経緯は CHANGELOG.md / git log を参照。
 
-## mrbc の自動取得・キャッシュ
+## mrbc の自動取得：初回リリースと CI の確認（残）
 
-現状は mrbc をユーザー環境に依存しているが、初回セットアップの障壁になっている。
-ランタイム（`.uf2`）と同様に、実行時に GitHub Releases からダウンロードしてキャッシュする方式を採用する。
+gem 側（`Mrbc` / `MrbcFetcher`）と CI（`mrbc-dist` / `mrbc-release` ジョブ）は実装済み。
+版は `MRUBY_VERSION` ファイルで一元管理し、デバイスが実際に照合する `.mrb` ヘッダの版（`Mrbc::RITE_VERSION`）が
+合えば手元の mrbc も使う。リリースは mruby の版ごとの `mrbc-X.Y.Z` タグ（ランタイムのタグとは別）。
 
-- `RUNTIME_VERSION` に対応する mrbc バイナリをランタイムと同じリリースタグに同梱する
-- **mrbc の版はランタイムのリリースタグに固定する**（出力するバイトコードの版がランタイムの mruby/c とずれると動かない。現状は CI と同じ mruby 4.0.0）
-- 対象プラットフォーム: `x86_64-darwin`, `arm64-darwin`, `x86_64-linux`, `aarch64-linux`
-- Linux は glibc 互換性のため Ubuntu 20.04 系でビルドする（または musl で完全静的リンク）
-- キャッシュ済みであれば再ダウンロードしない（UF2 と同じ挙動）
-- `$MRBC` 環境変数による上書きは引き続き有効
-- CI（`.github/workflows/ci.yml`）は既に mruby 4.0.0 固定で linux mrbc をビルドして
-  ランタイムビルドに使っている。このジョブを matrix 化（macos runner は public リポジトリなら
-  無料）してリリース資産に足せば、この項目の大半は同じワークフローで済む
+- `mrbc-4.0.0` タグを打って初回リリースを作る。それまでは毎回ダウンロードが 404 になり、手元の mrbc に戻る（警告が 1 行出る）
+- 初回はワークフローが未実行なので要確認: `macos-15-intel` ランナーのラベル、Ubuntu 20.04 コンテナ（Ruby 2.7）での mruby のビルド
+- ダウンロードした mrbc を macOS / Linux の実機で `prremote run` まで通す
+- mruby を上げるとき: `MRUBY_VERSION` を変更 → `runtime/mrubyc` の `RITE_VERSION` と `Mrbc::RITE_VERSION` を合わせる
+  （`rake mrbc:check_rite` と CI の mrbc ジョブが不一致を検出）→ `mrbc-X.Y.Z` タグ
 
 ## 品質保証: 対象ボードが増えた分をどう守るか（次にやる）
 

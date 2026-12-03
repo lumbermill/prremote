@@ -24,11 +24,13 @@ Inspired by [mpremote](https://docs.micropython.org/en/latest/reference/mpremote
   - ESP32 (classic) — e.g. [M5GO / M5Stack Core gen1](https://docs.m5stack.com/en/core/m5go), [M5StickC PLUS](https://docs.m5stack.com/en/core/m5stickc_plus), generic [ESP32](https://www.espressif.com/en/products/socs/esp32) dev boards
   - ESP32-C6 (RISC-V) — e.g. [Seeed Studio XIAO ESP32C6](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/)
   - Per-board feature status (GPIO / ADC / PWM / I2C / SPI / WiFi / sockets / LCD / IR): [docs/SUPPORT.md](docs/SUPPORT.md)
-- `mrbc` (mruby 4.x) for `run`, `deploy`, and `eval`
-  - macOS: `brew install mruby`
-  - Linux: build from source — [github.com/mruby/mruby/releases](https://github.com/mruby/mruby/releases)
-    (`sudo apt install mruby` installs mruby 3.x which is **not compatible**)
-  - If `mrbc` is not on your PATH, set the `MRBC` environment variable:
+- `mrbc` (mruby 4.x) for `run`, `deploy`, and `eval` — downloaded automatically on first use
+  (macOS arm64 / x86_64, Linux x86_64 / aarch64) and cached in `~/.prremote/mrbc/`
+  - Offline or on other hosts, prremote uses a local `mrbc` that writes the bytecode version the runtime loads:
+    - macOS: `brew install mruby`
+    - Linux: build from source — [github.com/mruby/mruby/releases](https://github.com/mruby/mruby/releases)
+      (`sudo apt install mruby` installs mruby 3.x which is **not compatible**)
+  - To use a specific binary, set the `MRBC` environment variable:
     `MRBC=/path/to/mrbc prremote run app.rb`
 
 ---
@@ -185,7 +187,7 @@ Show the gem version, mrbc version, and the connected device's runtime version.
 prremote version
 # prremote: 0.4.4
 # runtime:  0.4.4 board=picow (/dev/tty.usbmodem101)
-# mrbc: mruby 4.0.0 (2026-04-20) (/opt/homebrew/bin/mrbc)
+# mrbc:     mruby 4.0.0 (2026-04-20) (cached: /Users/you/.prremote/mrbc/mrbc-4.0.0-arm64-darwin)
 ```
 
 ---

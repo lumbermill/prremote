@@ -8,16 +8,21 @@
 #   - esp32 / esp32c6:      espressif/idf docker image (v5.3.2, matching the
 #                           locally installed ESP-IDF)
 #
-# mrbc is built once from source at a pinned mruby version (kept in sync with
-# the local toolchain: `brew install mruby` / rbenv mruby) and shared with the
-# build jobs as an artifact, so wrapper bytecode does not depend on whatever
-# mruby version a distro package happens to ship.
+# mrbc is built once from source at the mruby version pinned in MRUBY_VERSION
+# (the same file the gem reads) and shared with the build jobs as an artifact,
+# so wrapper bytecode does not depend on whatever mruby version a distro
+# package happens to ship. The `mrbc` job also checks that it writes the
+# bytecode version runtime/mrubyc loads (`rake mrbc:check_rite`).
+#
+# An mrbc-X.Y.Z tag (X.Y.Z = MRUBY_VERSION) builds mrbc for the hosts the gem
+# downloads it for and publishes them, with SHA256SUMS, as the mrbc-X.Y.Z
+# release (Prremote::MrbcFetcher).
 name: CI
 
 on:
   push:
     branches: [main]
-    tags: ['runtime-*']
+    tags: ['runtime-*', 'mrbc-*']
   pull_request:
 
 concurrency:
@@ -26,9 +31,6 @@ concurrency:
 
 permissions:
   contents: read
-
-env:
-  MRUBY_VERSION: 4.0.0
 
 jobs:
   test:
@@ -61,6 +63,9 @@ jobs:
     name: build mrbc
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+      - name: Read MRUBY_VERSION
+        run: echo "MRUBY_VERSION=$(cat MRUBY_VERSION)" >> "$GITHUB_ENV"
       - name: Cache mrbc binary
         id: cache
         uses: actions/cache@v4
@@ -76,6 +81,14 @@ jobs:
           rake -j"$(nproc)"
           mkdir -p ../mrbc-bin
           cp build/host/bin/mrbc ../mrbc-bin/
+      - name: Init mrubyc submodule
+        run: git submodule update --init runtime/mrubyc
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Check bytecode version (mrbc / gem / runtime/mrubyc)
+        run: MRBC="$PWD/mrbc-bin/mrbc" bundle exec rake mrbc:check_rite
       - uses: actions/upload-artifact@v4
         with:
           name: mrbc
@@ -89,6 +102,9 @@ jobs:
     container:
       image: espressif/idf:v5.3.2
     steps:
+      - uses: actions/checkout@v6
+      - name: Read MRUBY_VERSION
+        run: echo "MRUBY_VERSION=$(cat MRUBY_VERSION)" >> "$GITHUB_ENV"
       # A binary built by the `mrbc` job above (on the ubuntu-latest runner,
       # Ubuntu 24.04 / glibc 2.39+) fails inside this container (Ubuntu 22.04
       # / glibc 2.35) with "GLIBC_2.38 not found" — so the esp32 build jobs
@@ -259,4 +275,94 @@ jobs:
             gh release create "$GITHUB_REF_NAME" assets/* \
               --title "Runtime $ver" "${notes_args[@]}"
             echo "Release published."
+          fi
+
+  # --- mrbc-X.Y.Z tag: prebuilt mrbc for the gem to download ----------------
+
+  mrbc-dist:
+    name: mrbc for ${{ matrix.platform }}
+    if: startsWith(github.ref, 'refs/tags/mrbc-')
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: arm64-darwin,  runner: macos-15 }
+          - { platform: x86_64-darwin, runner: macos-15-intel }
+          # Linux builds run in an Ubuntu 20.04 container (glibc 2.31) so the
+          # binary also runs on older distros than the runner's own.
+          - { platform: x86_64-linux,  runner: ubuntu-latest }
+          - { platform: aarch64-linux, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read MRUBY_VERSION
+        run: echo "MRUBY_VERSION=$(cat MRUBY_VERSION)" >> "$GITHUB_ENV"
+      - name: Fetch mruby source
+        run: curl -fsSL "https://github.com/mruby/mruby/archive/refs/tags/${MRUBY_VERSION}.tar.gz" | tar xz
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: cd "mruby-${MRUBY_VERSION}" && rake -j"$(sysctl -n hw.ncpu)"
+      - name: Build (Linux, in Ubuntu 20.04)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/w" -w "/w/mruby-${MRUBY_VERSION}" ubuntu:20.04 bash -c '
+            set -e
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update && apt-get install -y --no-install-recommends bison build-essential ruby rake
+            rake -j"$(nproc)"
+          '
+      - name: Check the bytecode version it writes
+        run: |
+          bin="mruby-${MRUBY_VERSION}/build/host/bin/mrbc"
+          expected=$(sed -n "s/.*RITE_VERSION = '\([0-9]\{4\}\)'.*/\1/p" lib/prremote/mrbc.rb)
+          echo nil > probe.rb
+          "$bin" -o probe.mrb probe.rb
+          got=$(head -c 8 probe.mrb | tail -c 4)
+          echo "mrbc writes RITE$got, Mrbc::RITE_VERSION is $expected"
+          [ -n "$expected" ] && [ "$got" = "$expected" ]
+          mkdir -p dist
+          cp "$bin" "dist/mrbc-${MRUBY_VERSION}-${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mrbc-dist-${{ matrix.platform }}
+          path: dist/*
+          retention-days: 7
+          if-no-files-found: error
+
+  mrbc-release:
+    name: publish mrbc release
+    if: startsWith(github.ref, 'refs/tags/mrbc-')
+    needs: [mrbc, mrbc-dist]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify tag matches MRUBY_VERSION
+        run: |
+          expected="mrbc-$(cat MRUBY_VERSION)"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match MRUBY_VERSION ($expected)" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mrbc-dist-*
+          merge-multiple: true
+          path: assets
+      - name: Publish release (or refresh its assets)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="$(cat MRUBY_VERSION)"
+          (cd assets && sha256sum mrbc-* > SHA256SUMS && cat SHA256SUMS)
+          if gh release view "$GITHUB_REF_NAME" --json name >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" assets/* --clobber
+          else
+            # --latest=false keeps the newest runtime release as "Latest".
+            gh release create "$GITHUB_REF_NAME" assets/* --latest=false \
+              --title "mrbc (mruby $ver)" \
+              --notes "Prebuilt mrbc from mruby $ver for prremote, which downloads it on first use. Not needed if you already have a compatible mrbc."
           fi

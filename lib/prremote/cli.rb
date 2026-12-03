@@ -138,11 +138,11 @@ module Prremote
       puts "runtime:  #{fetch_runtime_version}"
 
       begin
-        major = Mrbc.major_version
-        puts "mrbc: #{Mrbc.version} (#{Mrbc.bin})"
-        unless major && major >= Mrbc::REQUIRED_MAJOR
-          puts "  ** mrbc is too old (need #{Mrbc::REQUIRED_MAJOR}.x) **"
-          puts "  Hint: the path can be set via MRBC environment variable."
+        puts "mrbc:     #{Mrbc.version} (#{Mrbc.source}: #{Mrbc.bin})"
+        rite = Mrbc.rite_version_of(Mrbc.bin)
+        unless rite == Mrbc::RITE_VERSION
+          puts "  ** writes bytecode version #{rite || '?'}, but the runtime loads #{Mrbc::RITE_VERSION} **"
+          puts "  Hint: unset MRBC to use mruby #{MRUBY_VERSION}'s mrbc, or point MRBC at a compatible one."
         end
       rescue StandardError => e
         puts "mrbc:     (#{e.message})"
