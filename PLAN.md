@@ -4,16 +4,16 @@
 **対応済みのボード／機能の一覧と動作確認手順は [docs/SUPPORT.md](docs/SUPPORT.md)** に移動した。
 実装の経緯は CHANGELOG.md / git log を参照。
 
-## mrbc の自動取得：実機での確認（残）
+## mrbc の自動取得：x86_64-linux の確認（残）
 
 gem 側（`Mrbc` / `MrbcFetcher`）と CI（`mrbc-dist` / `mrbc-release` ジョブ）は実装済みで、
 [mrbc-4.0.0](https://github.com/lumbermill/prremote/releases/tag/mrbc-4.0.0) をリリース済み（4 プラットフォーム＋`SHA256SUMS`）。
 版は `MRUBY_VERSION` ファイルで一元管理し、デバイスが実際に照合する `.mrb` ヘッダの版（`Mrbc::RITE_VERSION`）が
 合えば手元の mrbc も使う。リリースは mruby の版ごとの `mrbc-X.Y.Z` タグ（ランタイムのタグとは別）。
-macOS arm64 ではダウンロード・SHA256 検証・キャッシュ・`RITE0400` の出力まで確認済み。
+ダウンロード・SHA256 検証・キャッシュ・ダウンロードした mrbc での `prremote run` まで、次の組み合わせで確認済み:
+macOS arm64 + M5StickC PLUS、Raspberry Pi 5（`aarch64-linux`、Debian 13）+ Pico W。
 
-- ダウンロードした mrbc で、実機に `prremote run` するところまで通す
-- Linux の 2 バイナリ（`x86_64-linux` / `aarch64-linux`）を実際の Linux で動かす（CI ではビルドとヘッダ検査のみ通過）
+- `x86_64-linux` バイナリを実際の Linux（x86 PC か WSL2）で動かす（CI ではビルドとヘッダ検査のみ通過）
 - mruby を上げるとき: `MRUBY_VERSION` を変更 → `runtime/mrubyc` の `RITE_VERSION` と `Mrbc::RITE_VERSION` を合わせる
   （`rake mrbc:check_rite` と CI の mrbc ジョブが不一致を検出）→ `mrbc-X.Y.Z` タグ
 
