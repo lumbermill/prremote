@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Added
 
 - `mrbc` is downloaded on first use: prremote fetches mruby 4.0.0's `mrbc` for the host (arm64 / x86_64 macOS, x86_64 / aarch64 Linux) from the `mrbc-X.Y.Z` GitHub release, checks its SHA256 (see the next entry), and caches it in `~/.prremote/mrbc/`, so `brew install mruby` or a source build is no longer needed. The mruby version is pinned in the new `MRUBY_VERSION` file, which CI reads too. An `mrbc-X.Y.Z` tag builds the four binaries (Linux ones in an Ubuntu 20.04 container for older glibc) and publishes them. `$MRBC` still overrides everything; offline or on other hosts the local `mrbc` is used as before. _Released as `mrbc-4.0.0`; download, cache and `prremote run` verified on macOS arm64 (M5StickC PLUS) and on a Raspberry Pi 5 with `aarch64-linux` (Pico W). The x86_64 macOS / Linux binaries are built and header-checked by CI but not yet run on a real host._
