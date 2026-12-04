@@ -12,6 +12,7 @@ class ChecksumsTest < Minitest::Test
   end
 
   def teardown
+    ENV.delete('PRREMOTE_OFFLINE')
     ENV['PRREMOTE_OFFLINE'] = @saved_offline if @saved_offline
   end
 

@@ -8,11 +8,13 @@ class MrbcTest < Minitest::Test
   def setup
     Mrbc.reset!
     @saved_mrbc = ENV.delete('MRBC')
+    @saved_offline = ENV.delete('PRREMOTE_OFFLINE')
   end
 
   def teardown
     Mrbc.reset!
     ENV['MRBC'] = @saved_mrbc if @saved_mrbc
+    ENV['PRREMOTE_OFFLINE'] = @saved_offline if @saved_offline
   end
 
   # --- header --------------------------------------------------------------
