@@ -172,6 +172,9 @@ jobs:
         run: |
           chmod +x "$MRBC"
           rake "build:${{ matrix.board }}"
+      - name: Check the image (version banner, embedded bytecode version)
+        working-directory: runtime
+        run: rake "check:${{ matrix.board }}"
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-${{ matrix.board }}
@@ -215,6 +218,9 @@ jobs:
         run: |
           chmod +x "$MRBC"
           rake "build:${{ matrix.board }}"
+      - name: Check the image (version banner, embedded bytecode version)
+        working-directory: runtime
+        run: rake "check:${{ matrix.board }}"
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-${{ matrix.board }}

@@ -73,6 +73,26 @@ namespace :build do
   end
 end
 
+require_relative 'image_check'
+
+namespace :check do
+  ALL_BOARDS.each do |label|
+    desc "Check #{artifact(label)}: READY banner names #{RUNTIME_VERSION}, embedded .mrb match mrubyc's RITE_VERSION"
+    task label.to_sym do
+      path = artifact(label)
+      abort "#{path} not found. Run `rake build:#{label}` first." unless File.exist?(path)
+
+      rite = ImageCheck.rite_version('mrubyc/src/load.c')
+      problems = ImageCheck.problems(path, version: RUNTIME_VERSION, rite: rite)
+      abort "#{path}:\n  #{problems.join("\n  ")}" unless problems.empty?
+      puts "OK: #{path} (READY prremote-runtime/#{RUNTIME_VERSION}, RITE#{rite})"
+    end
+  end
+end
+
+desc "Check the built images of all boards (see image_check.rb)"
+task check: ALL_BOARDS.map { |b| :"check:#{b}" }
+
 desc "Build UF2 for Pico boards (#{BOARDS.keys.join(', ')}); esp32 via build:esp32"
 task build: BOARDS.keys.map { |b| :"build:#{b}" }
 
@@ -82,7 +102,7 @@ task build_all: ALL_BOARDS.map { |b| :"build:#{b}" }
 task default: :build
 
 desc "Copy runtime images for all boards into ~/.prremote/runtime/ (local gem cache)"
-task cache: :build_all do
+task cache: [:build_all, :check] do
   cache_dir = File.join(Dir.home, '.prremote', 'runtime')
   mkdir_p cache_dir
   ALL_BOARDS.each do |label|
@@ -92,7 +112,7 @@ task cache: :build_all do
 end
 
 desc "Create draft GitHub release runtime-#{RUNTIME_VERSION} with assets for all boards"
-task release: :build_all do
+task release: [:build_all, :check] do
   tag    = "runtime-#{RUNTIME_VERSION}"
   title  = "Runtime #{RUNTIME_VERSION}"
   assets = ALL_BOARDS.map { |label| artifact(label) }

@@ -39,7 +39,9 @@ macOS arm64 + M5StickC PLUS、Raspberry Pi 5（`aarch64-linux`、Debian 13）+ P
   ビルドごとの構成（ラッパー × C ソース）はテスト内の表で持ち、CMake とのずれも同テストで検出する。
 - **Ruby 層のフェイクバス・テスト**: `test/hw_wrap_i2c_test.rb` の方式（`hw_wrap.rb` を CRuby に読み込み、C 関数を偽物に差し替え）を
   GPIO / SPI / PWM / LCD の Ruby 側ロジックにも広げる。
-- **成果物の中身検査**: CI のビルド後、各イメージに VERSION 文字列と新規シンボルが入っているかを grep で確認（今回手元でやった確認の自動化）。
+- ✅ **成果物の中身検査**（`runtime/image_check.rb` / `rake check:<board>`、済み）: CI のビルド直後に、READY バナーの版が VERSION と一致し、
+  埋め込みの `.mrb` が `runtime/mrubyc` の RITE_VERSION と一致することを確認。`rake cache` / `rake release` も全ボードで実行する。
+  新規シンボル（新しいバインディング名など）の確認はリリースごとに中身が違うため対象外。
 
 ### 層 2: 常設ベンチで実機を無人実行（Raspberry Pi + 全ボード挿しっぱなし）
 
@@ -88,11 +90,13 @@ LCD の表示内容・LED・ボタン・ブザー・IR など、シリアル出�
 
 現実的には維持コストの観点から、ここから先はエコシステムが分散してテスト・リリース管理の負担が重くなる。
 
-## LCD 図形描画（draw_line/circle/ellipse）の実機目視（残）
+## LCD 図形描画（draw_line/circle/ellipse）の実機目視（残：M5GO 以外）
 
-C 実装の `LCD#draw_line` / `#draw_circle` / `#draw_ellipse` は 0.3.0 でビルド確認済みだが、
-実パネルでの見た目（斜め線の連続性・円/楕円の輪郭欠け・fill のベタ塗り）は未目視。
-検証用スクリプトは M5GO 用の [examples/m5go/lcd_shapes.rb](examples/m5go/lcd_shapes.rb)（配線不要）。
+C 実装の `LCD#draw_line` / `#draw_circle` / `#draw_ellipse` は、M5GO（ILI9342C、runtime 0.4.3）で
+`examples/m5go/lcd_shapes.rb` を目視し、斜め線の連続性・円/楕円の輪郭・fill のベタ塗りとも問題なし（2026-12-04）。
+残りは他パネルでの目視: M5StickC PLUS（ST7789v2）と XIAO ESP32C6 + MSP2807（ILI9341）。
+検証用スクリプトは M5GO 用の [examples/m5go/lcd_shapes.rb](examples/m5go/lcd_shapes.rb) と
+M5StickC PLUS 用の [examples/m5stickc_plus/lcd_shapes.rb](examples/m5stickc_plus/lcd_shapes.rb)（どちらも配線不要）。
 XIAO ESP32C6 + MSP2807 用の版は手元の `wk/lcd_shapes_c6.rb`（git 管理外）にある。
 （XIAO ESP32C6 の pin_check / pwm / spi_loopback / I2C デフォルト / WiFi・NTP は 0.3.0 で実機検証済み。）
 
