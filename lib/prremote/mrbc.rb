@@ -15,7 +15,8 @@ module Prremote
   # Lookup order:
   #   1. MRBC env var if set (used as-is; a wrong header is still an error)
   #   2. the cached download for MRUBY_VERSION (~/.prremote/mrbc/)
-  #   3. download it from the `mrbc-<MRUBY_VERSION>` release (MrbcFetcher)
+  #   3. download it from the `mrbc-<MRUBY_VERSION>` release (MrbcFetcher),
+  #      skipped when PRREMOTE_OFFLINE is set
   #   4. offline / no prebuilt binary: the first local mrbc that writes
   #      RITE_VERSION — PATH entries (excluding rbenv shims, which delegate to
   #      the project's .ruby-version, typically CRuby), then rbenv direct
@@ -105,8 +106,11 @@ module Prremote
       raise not_found_message(download_error)
     end
 
-    # [path, nil] on success, [nil, message] when the download failed.
+    # [path, nil] on success, [nil, message] when the download failed or was
+    # skipped (PRREMOTE_OFFLINE).
     private_class_method def self.try_download
+      return [nil, 'skipped (PRREMOTE_OFFLINE is set)'] if Prremote.offline?
+
       [MrbcFetcher.fetch, nil]
     rescue StandardError => e
       # fetch has already printed "Downloading ..." unless there is no prebuilt binary.
@@ -117,9 +121,10 @@ module Prremote
     private_class_method def self.not_found_message(download_error)
       found = local_candidates.map { |c| "  #{c} (bytecode #{rite_version_of(c) || '?'})" }
       lines = ["No usable mrbc (one that writes bytecode version #{RITE_VERSION}, mruby #{MRUBY_VERSION})."]
-      lines << "Download of mruby #{MRUBY_VERSION}'s mrbc failed: #{download_error}" if download_error
+      lines << "Download of mruby #{MRUBY_VERSION}'s mrbc: #{download_error}" if download_error
       lines << (found.empty? ? 'No mrbc on PATH or in rbenv.' : "Incompatible mrbc found:\n#{found.join("\n")}")
-      lines << 'Install mruby 4.x (macOS: brew install mruby; Linux: build from https://github.com/mruby/mruby/releases)'
+      lines << 'Install mruby 4.x (macOS: brew install mruby; ' \
+               'Linux: build from source, see README "Using prremote without downloads")'
       lines << 'or set MRBC=/path/to/mrbc.'
       lines.join("\n")
     end

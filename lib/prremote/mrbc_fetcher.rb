@@ -2,6 +2,7 @@ require 'digest'
 require 'fileutils'
 require 'rbconfig'
 require 'tmpdir'
+require_relative 'checksums'
 require_relative 'runtime_manager'
 require_relative 'version'
 
@@ -58,6 +59,10 @@ module Prremote
       path
     end
 
+    # The expected SHA256 comes from the gem (Checksums). Only when the gem
+    # pins none for this mruby version (a development checkout that just
+    # bumped MRUBY_VERSION) is the release's own SHA256SUMS used, which only
+    # guards against a corrupt download.
     def self.download_verified(version, platform, path)
       name = asset_name(version, platform)
       FileUtils.mkdir_p(cache_dir)
@@ -65,14 +70,24 @@ module Prremote
       $stderr.flush
       Dir.mktmpdir do |dir|
         bin = File.join(dir, name)
-        sums = File.join(dir, 'SHA256SUMS')
         RuntimeManager.download("#{release_base(version)}/#{name}", bin)
-        RuntimeManager.download("#{release_base(version)}/SHA256SUMS", sums)
-        verify_checksum!(bin, name, File.read(sums))
+        verify_download!(bin, name, version, dir)
         File.chmod(0o755, bin)
         FileUtils.mv(bin, path)
       end
-      warn ' done.'
+    end
+
+    def self.verify_download!(bin, name, version, dir)
+      if (expected = Checksums.pinned(name))
+        Checksums.verify!(bin, name, expected)
+        warn ' done (SHA256 verified).'
+      else
+        sums = File.join(dir, 'SHA256SUMS')
+        RuntimeManager.download("#{release_base(version)}/SHA256SUMS", sums)
+        verify_checksum!(bin, name, File.read(sums))
+        warn ' done.'
+        warn "Warning: prremote #{VERSION} pins no SHA256 for #{name}; checked against the release's SHA256SUMS only."
+      end
     end
 
     def self.verify_checksum!(file, name, sums)

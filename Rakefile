@@ -4,6 +4,9 @@ require 'rubygems/package_task'
 spec = Gem::Specification.load('prremote.gemspec')
 Gem::PackageTask.new(spec) { |_pkg| } # rubocop:disable Lint/EmptyBlock
 
+# Never build a gem that does not pin the checksums of what it downloads.
+file "pkg/#{spec.file_name}" => 'checksums:check'
+
 # Additional tasks (rake smoke[BOARD], …).
 Dir.glob('tasks/*.rake').each { |f| load f }
 

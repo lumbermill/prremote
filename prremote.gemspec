@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = '>= 3.4'
 
-  spec.files         = Dir['lib/**/*.rb', 'bin/*', 'LICENSE', 'README.md'] + %w[VERSION MRUBY_VERSION]
+  spec.files         = Dir['lib/**/*.rb', 'bin/*', 'LICENSE', 'README.md'] + %w[VERSION MRUBY_VERSION SHA256SUMS]
   spec.bindir        = 'bin'
   spec.executables   = ['prremote']
 

@@ -32,6 +32,8 @@ Inspired by [mpremote](https://docs.micropython.org/en/latest/reference/mpremote
       (`sudo apt install mruby` installs mruby 3.x which is **not compatible**)
   - To use a specific binary, set the `MRBC` environment variable:
     `MRBC=/path/to/mrbc prremote run app.rb`
+- Every download (runtime images and `mrbc`) is checked against a SHA256 pinned in the gem.
+  To use only binaries you built yourself, see [Using prremote without downloads](#using-prremote-without-downloads)
 
 ---
 
@@ -77,7 +79,7 @@ prremote install -b picow --version 0.1.1 # specify a runtime version
 
 `-b` / `--board` selects the target board. Running `install` without `--board` prints the list of supported boards.
 
-The firmware is downloaded from GitHub Releases on first use and cached in `~/.prremote/runtime/`. Subsequent installs use the cache.
+The firmware is downloaded from GitHub Releases on first use, checked against the SHA256 pinned in the gem, and cached in `~/.prremote/runtime/`. Subsequent installs use the cache. To flash a runtime you built yourself instead, see [Using prremote without downloads](#using-prremote-without-downloads).
 
 Pico boards: if the board is already running the prremote runtime, `install` reboots it into BOOTSEL mode by itself (a 1200 bps touch on its serial port). Otherwise — a fresh board, or one running something else — put it into BOOTSEL mode (hold BOOTSEL, connect USB, release) when prompted. The drive appears as `RPI-RP2` on Pico / Pico W and as `RP2350` on Pico 2.
 
@@ -286,6 +288,42 @@ prremote flashes a minimal C firmware (built on mruby/c) onto the board. The fir
 3. Waits for the next command
 
 Scripts saved via `deploy` are stored in flash and run automatically on every boot. GPIO / ADC / PWM / I2C / SPI bindings are available on all boards; `WiFi`, `Time` (NTP) and `TCPSocket` on boards with a radio (Pico W, ESP32, ESP32-C6), plus `UDPSocket` on ESP32 / ESP32-C6; an `LCD` class (ILI9342C / ILI9341 / ST7789) on ESP32 / ESP32-C6; and an `IR` transmitter class on classic ESP32 (e.g. the M5StickC PLUS IR LED). See [docs/SUPPORT.md](docs/SUPPORT.md) for the full board × feature matrix and [examples/](examples/) for copy-paste samples per board.
+
+---
+
+## Using prremote without downloads
+
+By default prremote downloads two kinds of binaries from this repository's GitHub Releases:
+
+| What | When | Release | Cached in |
+|---|---|---|---|
+| Runtime image (`.uf2` / `.bin`) | `install` | `runtime-X.Y.Z` | `~/.prremote/runtime/` |
+| `mrbc` (mruby compiler, runs on your machine) | `run`, `deploy`, `eval`, `watch` | `mrbc-X.Y.Z` | `~/.prremote/mrbc/` |
+
+**Verification.** Each prremote gem ships a `SHA256SUMS` file with the SHA256 of the runtime images of its own version and of the `mrbc` binaries it uses, taken when the gem was released. A download whose SHA256 differs is discarded with an error. Because the expected values come from the gem (rubygems.org) and not from the GitHub release, replacing a release asset alone is not enough to get a different binary run. Files already in `~/.prremote/` are used as they are and not checked. A runtime of another version (`install --version`) has no pinned SHA256 and is used with a warning.
+
+**No downloads at all.** Set `PRREMOTE_OFFLINE=1` and prremote never downloads anything. It uses only what is already on your machine:
+
+- `mrbc`: `$MRBC`, a previously cached download, or a local `mrbc` on `PATH` (or `~/.rbenv/versions/mruby-*`) that writes the bytecode version the runtime loads. `prremote version` shows which one is used.
+- Runtime: the image in `~/.prremote/runtime/` for the gem's version (`prremote-<board>-runtime-<version>.uf2` / `.bin`).
+
+To build both from source:
+
+1. **mrbc** — build the mruby version in the gem's `MRUBY_VERSION` file (currently 4.0.0). It needs Ruby, `rake`, a C compiler and `bison`.
+   ```bash
+   curl -fsSL https://github.com/mruby/mruby/archive/refs/tags/4.0.0.tar.gz | tar xz
+   cd mruby-4.0.0 && rake
+   export MRBC=$PWD/build/host/bin/mrbc   # or copy it to a directory on PATH
+   ```
+   Do not build under a one-letter top-level directory such as `/w/`: mruby's build then assumes MSYS on Windows.
+   On macOS, `brew install mruby` works too, as long as it is mruby 4.x.
+2. **Runtime** — clone this repository at the `runtime-X.Y.Z` tag matching your gem's version and follow [Build the runtime firmware](#build-the-runtime-firmware). `rake cache` puts the images where `install` looks for them.
+3. Run with downloads turned off:
+   ```bash
+   export PRREMOTE_OFFLINE=1
+   prremote version          # mrbc: ... (MRBC: /path/to/mrbc) or (local: ...)
+   prremote install -b picow
+   ```
 
 ---
 

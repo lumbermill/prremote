@@ -1,8 +1,17 @@
 require 'net/http'
 require 'uri'
 require 'fileutils'
+require_relative 'checksums'
+require_relative 'version'
 
 module Prremote
+  # PRREMOTE_OFFLINE=1: never download anything (runtime images, mrbc). Only
+  # what is already in ~/.prremote/ (e.g. images from `rake cache`) or a local
+  # mrbc is used.
+  def self.offline?
+    %w[1 true yes].include?(ENV.fetch('PRREMOTE_OFFLINE', '').strip.downcase)
+  end
+
   module RuntimeManager
     BOARDS = %w[pico picow pico2 esp32 esp32c6].freeze
     ESP32_BOARDS = %w[esp32 esp32c6].freeze
@@ -30,13 +39,38 @@ module Prremote
     def self.fetch(version, board)
       path = cached_path(version, board)
       return path if File.exist?(path)
+      raise offline_message(version, board) if Prremote.offline?
 
       FileUtils.mkdir_p(cache_dir)
-      $stderr.print "Downloading #{artifact_filename(version, board)}..."
+      name = artifact_filename(version, board)
+      $stderr.print "Downloading #{name}..."
       $stderr.flush
-      download(release_url(version, board), path)
-      warn ' done.'
+      download_verified(release_url(version, board), path, name)
       path
+    end
+
+    # Downloads next to dest, checks the SHA256 pinned in the gem and only then
+    # moves it into place, so a bad download never lands in the cache.
+    def self.download_verified(url, dest, name)
+      part = "#{dest}.part"
+      download(url, part)
+      expected = Checksums.pinned(name)
+      if expected
+        Checksums.verify!(part, name, expected)
+        warn ' done (SHA256 verified).'
+      else
+        warn ' done.'
+        warn "Warning: prremote #{VERSION} pins no SHA256 for #{name}; it was not verified."
+      end
+      FileUtils.mv(part, dest)
+    ensure
+      FileUtils.rm_f(part)
+    end
+
+    def self.offline_message(version, board)
+      "PRREMOTE_OFFLINE is set and #{cached_path(version, board)} does not exist.\n" \
+        'Build the runtime and cache it with `cd runtime && rake cache` (see README "Using prremote without ' \
+        'downloads"), or unset PRREMOTE_OFFLINE.'
     end
 
     def self.download(url, dest, redirects = 5)

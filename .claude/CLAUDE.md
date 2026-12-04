@@ -36,13 +36,18 @@ git push origin main runtime-X.X.X
 # フォールバック（CI が使えないとき）: cd runtime && rake release → draft を手動 publish
 #   （既にリリースが存在する場合、CI は資産アップロードだけやり直す・冪等）
 
-# 7. テスト
+# 7. CI のリリースが publish されたら、配布物の SHA256 を gem に固定してコミット
+bundle exec rake checksums:update   # runtime-X.X.X と mrbc-<MRUBY_VERSION> の資産を取得 → SHA256SUMS を更新
+git add SHA256SUMS && git commit -m "Pin SHA256 of runtime-X.X.X assets"
+git push origin main
+
+# 8. テスト
 bundle exec rake test
 
-# 8. gem ビルド
+# 9. gem ビルド（SHA256SUMS に全資産が無いと rake checksums:check で止まる）
 bundle exec rake gem            # pkg/prremote-X.X.X.gem が生成される
 
-# 9. RubyGems.org に push（MFA 有効のため OTP が必要）
+# 10. RubyGems.org に push（MFA 有効のため OTP が必要）
 gem push pkg/prremote-X.X.X.gem --otp <認証アプリの6桁コード>
 ```
 
