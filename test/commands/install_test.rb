@@ -2,8 +2,19 @@ require_relative '../test_helper'
 require 'tmpdir'
 
 class InstallTest < Minitest::Test
+  # Pin the host to non-WSL so the WSL-only messages and timeouts do not
+  # depend on where the suite runs; WSL tests opt in with stub_wsl(true).
   def setup
+    stub_wsl(false)
     @install = Prremote::Commands::Install.new(board: 'picow')
+  end
+
+  def teardown
+    Prremote::Detector.instance_variable_set(:@wsl, nil)
+  end
+
+  def stub_wsl(value)
+    Prremote::Detector.instance_variable_set(:@wsl, value)
   end
 
   # Stands in for a BOOTSEL volume, with INFO_UF2.TXT as an RP2040 writes it.
@@ -275,6 +286,79 @@ class InstallTest < Minitest::Test
     assert_equal [Prremote::Commands::Install::AUTO_BOOTSEL_TIMEOUT, 60], waits
     assert_match(/RPI-RP2 did not appear; falling back to manual BOOTSEL/, out)
     assert_match(/Hold the BOOTSEL button/, out)
+  end
+
+  # Under WSL the touch works, but the BOOTSEL drive lands on a Windows drive
+  # letter that nobody has mounted: say how, and leave time to do it.
+  def test_auto_bootsel_under_wsl_prints_mount_hint_and_waits_longer
+    stub_wsl(true)
+    cmd = Prremote::Commands::Install.new(board: 'picow')
+    waits = []
+    wait = lambda do |timeout: 60|
+      waits << timeout
+      '/mnt/d'
+    end
+
+    out, = capture_io do
+      Prremote::Detector.stub(:find_pico_port, '/dev/ttyACM0') do
+        cmd.stub(:touch_reset_baud, nil) do
+          cmd.stub(:wait_for_volume, wait) { assert_equal '/mnt/d', cmd.send(:auto_bootsel) }
+        end
+      end
+    end
+
+    assert_equal [Prremote::Commands::Install::WSL_AUTO_BOOTSEL_TIMEOUT], waits
+    assert_match(/Running under WSL/, out)
+    assert_match(/mount -t drvfs D: \/mnt\/d/, out)
+  end
+
+  def test_auto_bootsel_outside_wsl_prints_no_mount_hint
+    cmd = Prremote::Commands::Install.new(board: 'picow')
+    out, = capture_io do
+      Prremote::Detector.stub(:find_pico_port, '/dev/cu.usbmodem1') do
+        cmd.stub(:touch_reset_baud, nil) do
+          cmd.stub(:wait_for_volume, '/Volumes/RPI-RP2') { cmd.send(:auto_bootsel) }
+        end
+      end
+    end
+
+    refute_match(/drvfs/, out)
+  end
+
+  def test_manual_bootsel_under_wsl_prints_mount_hint
+    stub_wsl(true)
+    out, = capture_io do
+      @install.stub(:wait_for_volume, '/mnt/d') { @install.send(:manual_bootsel) }
+    end
+
+    assert_match(/Hold the BOOTSEL button/, out)
+    assert_match(/mount -t drvfs/, out)
+  end
+
+  # The board re-enumerates after the copy, which drops the usbipd attach.
+  def test_install_under_wsl_says_to_attach_again
+    stub_wsl(true)
+    with_uf2 do |_dir, uf2|
+      with_bootsel_volume do |volume|
+        cmd = Prremote::Commands::Install.new(board: 'picow')
+        out, = cmd.stub(:volume_paths, [volume]) { run_install(cmd, uf2) }
+
+        assert_match(/Done\. Runtime/, out)
+        assert_match(/usbipd attach --wsl/, out)
+        assert_match(/--auto-attach/, out)
+      end
+    end
+  end
+
+  def test_install_outside_wsl_prints_no_attach_hint
+    with_uf2 do |_dir, uf2|
+      with_bootsel_volume do |volume|
+        cmd = Prremote::Commands::Install.new(board: 'picow')
+        out, = cmd.stub(:volume_paths, [volume]) { run_install(cmd, uf2) }
+
+        refute_match(/usbipd/, out)
+      end
+    end
   end
 
   def test_touch_reset_baud_opens_port_at_magic_baud

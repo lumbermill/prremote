@@ -204,8 +204,10 @@ prremote runs under WSL2, but two things are not automatic there.
 winget install --exact dorssel.usbipd-win
 usbipd list                              # note the BUSID of your board
 usbipd bind --busid <BUSID>              # once, as Administrator
-usbipd attach --wsl --busid <BUSID>      # after every reconnect
+usbipd attach --wsl --auto-attach --busid <BUSID>
 ```
+
+Keep that last command running in its own window. A plain `usbipd attach --wsl --busid <BUSID>` works too, but the attach ends whenever the board reconnects, and a Pico reconnects every time `install` flashes it, so you would have to run it again after each install. `--auto-attach` re-attaches the board on its own a few seconds later. It leaves the BOOTSEL drive alone (that is a different USB device, which you have not bound), so the drive still goes to Windows as described below.
 
 Then, in WSL:
 
@@ -215,15 +217,16 @@ prremote list        # /dev/ttyACM0 should now show up
 
 If the port is there but cannot be opened, add yourself to the `dialout` group (`sudo usermod -aG dialout $USER`) and restart WSL with `wsl --shutdown`.
 
-**Removable drives are not mounted.** For Pico boards, the BOOTSEL volume arrives as a Windows drive letter, which WSL does not mount on its own. Mount it before running `install`:
+**Removable drives are not mounted.** For Pico boards, the BOOTSEL volume arrives as a Windows drive letter, which WSL does not mount on its own. `install` reboots a board that is running the runtime into BOOTSEL by itself, then waits up to 60 seconds for the drive and prints the mount command. Once `RPI-RP2` shows up in Windows Explorer, run it from another terminal:
 
 ```bash
+prremote install -b picow
+# in another terminal, once RPI-RP2 shows up in Windows:
 sudo mkdir -p /mnt/d
 sudo mount -t drvfs D: /mnt/d    # use the drive letter RPI-RP2 was assigned
-prremote install -b picow
 ```
 
-`install` scans `/mnt/d` through `/mnt/z` for the BOOTSEL volume, so the mount point only has to match the drive letter.
+If the board is already in BOOTSEL (held the button while plugging it in), mount the drive first and `install` finds it straight away. `install` scans `/mnt/d` through `/mnt/z` for the BOOTSEL volume, so the mount point only has to match the drive letter. After the copy the board reboots and `/mnt/d` is left pointing at nothing; that is harmless, and mounting again over it next time works without `umount`.
 
 ESP32 boards need neither step in WSL beyond the usbipd attach, since they are flashed over the serial port.
 

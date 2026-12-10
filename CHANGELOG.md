@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `install` for Pico boards under WSL: the 1200 bps touch puts the board into BOOTSEL, but the drive lands on a Windows drive letter that WSL does not mount, so `install` waited 10 seconds, told you to hold the BOOTSEL button (the board was already in BOOTSEL), and failed 60 seconds later. Under WSL it now prints the `mount -t drvfs` command and waits 60 seconds for the drive after the touch. After the copy it says to attach the board again with usbipd (the board reconnects, which ends the attach) or to keep `usbipd attach --auto-attach` running. README's WSL section now recommends `--auto-attach`. _Verified on Windows 11 + WSL2 (Ubuntu 26.04.1) with a Pico W: touch → mount → copy → `--auto-attach` brings `/dev/ttyACM0` back → `prremote run examples/pico/led.rb` blinks the LED._
+
+### Changed
+
+- The `x86_64-linux` `mrbc` has now been run on a real host: download, SHA256 check, cache and `prremote run` on WSL2 (Ubuntu 26.04.1, glibc 2.43) with a Pico W.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

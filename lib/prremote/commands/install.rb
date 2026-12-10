@@ -23,6 +23,10 @@ module Prremote
       # falling back to the manual instructions.
       AUTO_BOOTSEL_TIMEOUT = 10
 
+      # Under WSL the drive also has to be mounted by hand (drvfs does not
+      # mount removable drives), so the wait leaves time for that.
+      WSL_AUTO_BOOTSEL_TIMEOUT = 60
+
       # Boards whose install path has not been run on real hardware yet.
       UNVERIFIED_BOARDS = %w[pico2].freeze
 
@@ -55,6 +59,7 @@ module Prremote
         wait_for_unmount(volume)
 
         puts "Done. Runtime #{@version} installed."
+        puts wsl_reattach_hint if Detector.wsl?
       end
 
       private
@@ -76,8 +81,9 @@ module Prremote
 
         puts "Rebooting #{device_label} on #{port} into BOOTSEL mode..."
         touch_reset_baud(port)
+        puts wsl_mount_hint if Detector.wsl?
         puts "Waiting for #{volume_name}..."
-        wait_for_volume(timeout: AUTO_BOOTSEL_TIMEOUT)
+        wait_for_volume(timeout: Detector.wsl? ? WSL_AUTO_BOOTSEL_TIMEOUT : AUTO_BOOTSEL_TIMEOUT)
       rescue RuntimeError
         puts "#{volume_name} did not appear; falling back to manual BOOTSEL."
         puts
@@ -104,6 +110,7 @@ module Prremote
         puts '  2. Connect USB (or press RUN while holding BOOTSEL)'
         puts "  3. Release BOOTSEL — #{volume_name} should appear as a USB drive"
         puts
+        puts wsl_mount_hint if Detector.wsl?
         puts "Waiting for #{volume_name}..."
         wait_for_volume
       end
@@ -166,6 +173,21 @@ module Prremote
 
       def device_label
         DEVICE_LABELS.fetch(@board, 'Pico')
+      end
+
+      # The BOOTSEL drive is a different USB device from the serial port, so it
+      # stays with Windows and gets a drive letter there; WSL does not mount it.
+      def wsl_mount_hint
+        "Running under WSL: once #{volume_name} shows up as a drive in Windows, mount it from another terminal:\n  " \
+          'sudo mkdir -p /mnt/d && sudo mount -t drvfs D: /mnt/d    ' \
+          "# use the drive letter #{volume_name} was given"
+      end
+
+      # The board re-enumerates as a new USB device after the copy, which ends
+      # the usbipd attach; the serial port does not come back by itself.
+      def wsl_reattach_hint
+        'Running under WSL: the board reconnected, so attach it again before `prremote run` — ' \
+          '`usbipd attach --wsl --busid <BUSID>` (or keep `usbipd attach --wsl --auto-attach --busid <BUSID>` running).'
       end
 
       # The RP2040 boot ROM mounts its BOOTSEL drive as RPI-RP2; the RP2350
