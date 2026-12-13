@@ -156,6 +156,20 @@ Send `Ctrl+C` to interrupt a running program.
 prremote reset
 ```
 
+As in CRuby, `Ctrl+C` raises `Interrupt` in the script, so `ensure` (or `rescue Interrupt`) can stop what it started before the board reboots:
+
+```ruby
+motor = GPIO.new(0, GPIO::OUT)
+begin
+  motor.write 1
+  sleep            # until interrupted
+ensure
+  motor.write 0
+end
+```
+
+`Interrupt` and `SystemExit` (raised by `exit`) are not `StandardError`s, so a bare `rescue => e` does not catch them. If the script has not finished within about a second — it swallows `Interrupt`, or is stuck in a long call — or a second `Ctrl+C` arrives, the runtime stops it anyway. Either way, every pin the script set as an output or PWM is then released (high impedance) before the reboot: on ESP32 boards a software reboot does not reset GPIO or PWM, so without this a motor would keep running. On the Pico the reboot resets every pin.
+
 ---
 
 ### `watch FILE [FILE ...]`

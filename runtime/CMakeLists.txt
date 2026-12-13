@@ -204,6 +204,10 @@ target_compile_definitions(runtime PRIVATE
   PRR_DEFAULT_BOARD="${RUNTIME_BOARD}"
   ${BOARD_DEFINES}
 )
+# Hooks into mruby/c (MRBC_ABORT_BY_EXCEPTION) without patching the submodule.
+# C only (not the SDK's assembly); SHELL: keeps CMake from de-duplicating
+# "-include" against other options.
+target_compile_options(runtime PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/mrbc_hooks.h>")
 add_dependencies(runtime autogen mrblib ${BOARD_DEPS})
 target_link_libraries(runtime
   pico_stdlib

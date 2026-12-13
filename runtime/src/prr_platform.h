@@ -4,6 +4,7 @@
  * on top of this interface. Each target provides an implementation:
  *   - platform_pico.c  (pico-sdk: USB CDC stdio, XIP flash, watchdog reset)
  *   - esp32/main/platform_esp32.c (ESP-IDF: UART0 console, esp_partition)
+ *   - esp32c6/main/platform_esp32c6.c (ESP-IDF: USB Serial/JTAG console)
  */
 
 #ifndef PRR_PLATFORM_H_
@@ -53,10 +54,24 @@ void     prr_storage_erase(void);
 /* True when the board rebooted because of a Ctrl+C-triggered reset; the
  * deployed script must not auto-run in that case. */
 bool prr_was_soft_reset(void);
-/* Watches the console for 0x03 (~100 ms period) while a script is running
- * and reboots the board when it arrives. */
+/* Watches the console for 0x03 while a script is running: every ~100 ms the
+ * platform calls prr_monitor_tick() (runtime.c), passing whether a 0x03 has
+ * arrived since the last call. Runs outside the VM's thread of execution (a
+ * timer IRQ on the Pico, the esp_timer task on ESP-IDF). */
 void prr_reset_monitor_start(void);
 void prr_reset_monitor_stop(void);
+void prr_monitor_tick(bool ctrl_c);
+/* Reboots the board so that prr_was_soft_reset() is true afterwards. Never
+ * returns. Callable from the script's thread and from the monitor context. */
+void prr_reboot(void);
+
+/* ── hardware release ────────────────────────────────────────────────────── */
+/* Puts every output pin the script configured (GPIO outputs, PWM channels)
+ * back to high impedance, so a motor or heater driven by the script stops
+ * even though an ESP32 software restart keeps GPIO and LEDC state.
+ * Implemented next to the bindings (bindings.c / bindings_esp32.c /
+ * bindings_esp32c6.c); callable from the monitor context. */
+void prr_hw_release(void);
 
 void prr_sleep_ms(uint32_t ms);
 

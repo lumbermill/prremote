@@ -79,7 +79,9 @@ module Smoke # rubocop:disable Metrics/ModuleLength -- cohesive task helper; spl
   def common_steps
     [
       auto('version banner reports a runtime', 'version', /^runtime:\s+\d/),
-      auto('eval round-trip (6*7)', 'eval "puts 6*7"', /^42\b/)
+      auto('eval round-trip (6*7)', 'eval "puts 6*7"', /^42\b/),
+      manual('Ctrl+C: `prremote reset` during `begin; LED on; sleep; ensure; LED off; end` turns the LED off ' \
+             '(and an output left on without ensure is released too)')
     ]
   end
 

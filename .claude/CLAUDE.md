@@ -71,6 +71,10 @@ gem push pkg/prremote-X.X.X.gem --otp <認証アプリの6桁コード>
   `bindings.c` / `bindings_esp32.c` / `bindings_esp32c6.c` の **3 ファイル**を揃えること
   （`grep -rln '"_i2c_init"' runtime --exclude-dir=build` で登録箇所を確認できる）。
   登録漏れは `test/binding_parity_test.rb`（`rake test`）が検出する。ビルド構成を変えたらテスト内の `BUILDS` 表も直す。
+- **Ctrl+C は Ruby の `Interrupt` 例外**（`runtime.c` の `prr_monitor_tick`）。ensure が走った後、または約 1 秒の猶予／2 回目の Ctrl+C で
+  `prr_hw_release()` → `prr_reboot()`。ESP32 の `esp_restart()` は GPIO/LEDC をリセットしないため、
+  **出力ピンを駆動するバインディングを足したら、3 ファイルそれぞれの `prr_hw_release()` で解放対象に含めること**
+  （GPIO 出力は `track_output()`、PWM は `s_pwm` スロット）。`sleep` / `exit` は全ボード共通なので `runtime.c` にある。
 
 #### C 層（`bindings.c`, `bindings_cyw43.c`, `esp32/main/bindings_esp32.c`）— picoruby を参照しつつ独自実装
 - pico-sdk / ESP-IDF の API を mruby/c に直接バインドする独自コード。

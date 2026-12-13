@@ -75,6 +75,7 @@ PORT=/dev/tty.usbmodem101 SMOKE_WIFI=wk/wifi.rb rake "smoke[picow]"
 ### 共通（全ボード）
 
 - auto: `version` が runtime バージョンを返す / `eval "puts 6*7"` → `42`
+- [ ] Ctrl+C: LED を点けて `begin … sleep … ensure` で消すスクリプトを `run` し、`prremote reset` で LED が消える（ensure なしで出力ピンを ON のまま `sleep` するスクリプトでも、reset 後にピンが解放されて消える）
 
 ### pico / pico2
 

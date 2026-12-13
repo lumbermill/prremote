@@ -6,6 +6,7 @@
 #include "hardware/i2c.h"
 #include "hardware/spi.h"
 #include <mrubyc.h>
+#include "prr_platform.h"
 
 #ifdef HAS_WIFI
 #include "pico/cyw43_arch.h"
@@ -17,21 +18,6 @@ void mrbc_socket_init(mrbc_vm *vm);
 #endif
 
 /* ------------------------------------------------------------------ */
-/* sleep(seconds)  — float or integer                                  */
-/* ------------------------------------------------------------------ */
-
-static void c_sleep(mrbc_vm *vm, mrbc_value v[], int argc)
-{
-  uint32_t ms;
-  if (v[1].tt == MRBC_TT_FLOAT) {
-    ms = (uint32_t)(v[1].d * 1000.0);
-  } else {
-    ms = (uint32_t)(v[1].i * 1000);
-  }
-  sleep_ms(ms);
-}
-
-/* ------------------------------------------------------------------ */
 /* uptime_ms — milliseconds since boot (wraps ~49 days)               */
 /* ------------------------------------------------------------------ */
 
@@ -41,14 +27,13 @@ static void c_uptime_ms(mrbc_vm *vm, mrbc_value v[], int argc)
 }
 
 /* ------------------------------------------------------------------ */
-/* exit([code])  — stop the current script and return to READY        */
+/* prr_hw_release — see prr_platform.h                                 */
+/* Nothing to do: prr_reboot() resets the RP2040/RP2350 through the    */
+/* watchdog, which resets every peripheral (IO_BANK0, PADS, PWM)       */
+/* except the oscillators, so no pin keeps driving after it.           */
 /* ------------------------------------------------------------------ */
 
-static void c_exit(mrbc_vm *vm, mrbc_value v[], int argc)
-{
-  vm->flag_stop = 1;
-  vm->flag_preemption = 1;
-}
+void prr_hw_release(void) {}
 
 /* ------------------------------------------------------------------ */
 /* Raw GPIO bindings                                                   */
@@ -521,9 +506,7 @@ static void c_ir_unsupported(mrbc_vm *vm, mrbc_value v[], int argc)
 
 void runtime_define_methods(void)
 {
-  mrbc_define_method(0, mrbc_class_object, "sleep",           c_sleep);
   mrbc_define_method(0, mrbc_class_object, "uptime_ms",      c_uptime_ms);
-  mrbc_define_method(0, mrbc_class_object, "exit",            c_exit);
   mrbc_define_method(0, mrbc_class_object, "_gpio_init",      c_gpio_init);
   mrbc_define_method(0, mrbc_class_object, "_gpio_set_dir",   c_gpio_set_dir);
   mrbc_define_method(0, mrbc_class_object, "_gpio_pull_up",   c_gpio_pull_up);

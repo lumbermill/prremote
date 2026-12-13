@@ -131,17 +131,21 @@ void prr_storage_erase(void)
 
 bool prr_was_soft_reset(void) { return watchdog_caused_reboot(); }
 
+void prr_reboot(void)
+{
+  /* Disconnect USB cleanly before resetting — equivalent to unplugging the
+   * cable — so the host's USB stack is not left in a confused state. The
+   * watchdog reset clears every peripheral (IO_BANK0 included), so no pin
+   * keeps driving after it. */
+  tud_disconnect();
+  busy_wait_ms(500);
+  watchdog_enable(1, 1);
+  while (1) tight_loop_contents();
+}
+
 static bool check_reset_cb(repeating_timer_t *t)
 {
-  int c = getchar_timeout_us(0);
-  if (c == 0x03) {
-    /* Disconnect USB cleanly before resetting — equivalent to unplugging the
-     * cable — so the host's USB stack is not left in a confused state. */
-    tud_disconnect();
-    busy_wait_ms(500);
-    watchdog_enable(1, 1);
-    while (1) tight_loop_contents();
-  }
+  prr_monitor_tick(getchar_timeout_us(0) == 0x03);
   return true;
 }
 

@@ -132,16 +132,23 @@ void prr_storage_erase(void)
 
 /* A DTR/RTS-triggered reset (host opening the port) reports ESP_RST_POWERON,
  * so the deployed script auto-runs on connect; the 0x03 the host sends right
- * after triggers esp_restart() below, and ESP_RST_SW then skips autorun —
- * converging on the same READY behavior as the Pico. */
+ * after interrupts the script and ends in prr_reboot() (esp_restart()), and
+ * ESP_RST_SW then skips autorun — converging on the same READY behavior as
+ * the Pico. */
 bool prr_was_soft_reset(void) { return esp_reset_reason() == ESP_RST_SW; }
+
+/* esp_restart() resets only the CPU and a few peripherals; GPIO and LEDC keep
+ * their state, so callers run prr_hw_release() first. */
+void prr_reboot(void) { esp_restart(); }
 
 static void reset_check_cb(void *arg)
 {
+  bool    ctrl_c = false;
   uint8_t c;
   while (uart_read_bytes(PRR_UART, &c, 1, 0) == 1) {
-    if (c == 0x03) esp_restart();
+    if (c == 0x03) ctrl_c = true;
   }
+  prr_monitor_tick(ctrl_c);
 }
 
 static esp_timer_handle_t s_reset_timer;

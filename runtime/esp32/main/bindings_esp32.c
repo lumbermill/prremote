@@ -14,21 +14,7 @@
 #include "driver/rmt_tx.h"
 #include "esp_adc/adc_oneshot.h"
 #include <mrubyc.h>
-
-/* ------------------------------------------------------------------ */
-/* sleep(seconds)  — float or integer                                  */
-/* ------------------------------------------------------------------ */
-
-static void c_sleep(mrbc_vm *vm, mrbc_value v[], int argc)
-{
-  uint32_t ms;
-  if (v[1].tt == MRBC_TT_FLOAT) {
-    ms = (uint32_t)(v[1].d * 1000.0);
-  } else {
-    ms = (uint32_t)(v[1].i * 1000);
-  }
-  vTaskDelay(pdMS_TO_TICKS(ms ? ms : 1));
-}
+#include "prr_platform.h"
 
 /* ------------------------------------------------------------------ */
 /* uptime_ms — milliseconds since boot (wraps ~49 days)               */
@@ -37,16 +23,6 @@ static void c_sleep(mrbc_vm *vm, mrbc_value v[], int argc)
 static void c_uptime_ms(mrbc_vm *vm, mrbc_value v[], int argc)
 {
   SET_INT_RETURN((mrbc_int_t)(esp_timer_get_time() / 1000));
-}
-
-/* ------------------------------------------------------------------ */
-/* exit([code])  — stop the current script and return to READY        */
-/* ------------------------------------------------------------------ */
-
-static void c_exit(mrbc_vm *vm, mrbc_value v[], int argc)
-{
-  vm->flag_stop = 1;
-  vm->flag_preemption = 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -59,10 +35,19 @@ static void c_gpio_init(mrbc_vm *vm, mrbc_value v[], int argc)
   gpio_reset_pin(GET_INT_ARG(1));
 }
 
+/* Pins the script set to output; prr_hw_release() floats them again. */
+static uint64_t s_output_pins;
+
+static void track_output(int pin)
+{
+  if (pin >= 0 && pin < GPIO_NUM_MAX) s_output_pins |= 1ULL << pin;
+}
+
 static void c_gpio_set_dir(mrbc_vm *vm, mrbc_value v[], int argc)
 {
-  gpio_set_direction(GET_INT_ARG(1),
-                     GET_INT_ARG(2) ? GPIO_MODE_OUTPUT : GPIO_MODE_INPUT);
+  int pin = GET_INT_ARG(1);
+  if (GET_INT_ARG(2)) track_output(pin);
+  gpio_set_direction(pin, GET_INT_ARG(2) ? GPIO_MODE_OUTPUT : GPIO_MODE_INPUT);
 }
 
 static void c_gpio_pull_up(mrbc_vm *vm, mrbc_value v[], int argc)
@@ -228,6 +213,41 @@ static void c_pwm_set_duty_u16(mrbc_vm *vm, mrbc_value v[], int argc)
   uint32_t scaled = ((uint32_t)duty) >> (16 - s_pwm[slot].res_bits);
   ledc_set_duty(LEDC_LOW_SPEED_MODE, slot, scaled);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, slot);
+}
+
+/* ------------------------------------------------------------------ */
+/* prr_hw_release — see prr_platform.h                                 */
+/* Run before every Ctrl+C reboot: esp_restart() resets the CPU only,  */
+/* so a pin left driving (a motor driver input, a heater MOSFET) would */
+/* keep driving through the reboot. Each pin the script drove is put   */
+/* back to high impedance — input and output disabled, no pulls — the  */
+/* same as an unprogrammed chip, rather than to a level that is "off"  */
+/* for one circuit and "on" for another.                               */
+/* ------------------------------------------------------------------ */
+
+static void release_pin(int pin)
+{
+  gpio_reset_pin(pin);  /* plain GPIO again, detached from LEDC/RMT */
+  gpio_pullup_dis(pin); /* gpio_reset_pin enables the pull-up */
+  gpio_pulldown_dis(pin);
+  gpio_set_direction(pin, GPIO_MODE_DISABLE);
+}
+
+void prr_hw_release(void)
+{
+  for (int i = 0; i < PWM_SLOTS; i++) {
+    if (!s_pwm[i].used) continue;
+    /* res_bits is set once the channel is configured; ledc_stop on a
+     * channel that never was logs an error on the console. */
+    if (s_pwm[i].res_bits) ledc_stop(LEDC_LOW_SPEED_MODE, i, 0);
+    release_pin(s_pwm[i].pin);
+    s_pwm[i].used     = false;
+    s_pwm[i].res_bits = 0;
+  }
+  for (int pin = 0; pin < GPIO_NUM_MAX; pin++) {
+    if (s_output_pins & (1ULL << pin)) release_pin(pin);
+  }
+  s_output_pins = 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -661,9 +681,7 @@ void mrbc_socket_init(mrbc_vm *vm);
 
 void runtime_define_methods(void)
 {
-  mrbc_define_method(0, mrbc_class_object, "sleep",           c_sleep);
   mrbc_define_method(0, mrbc_class_object, "uptime_ms",       c_uptime_ms);
-  mrbc_define_method(0, mrbc_class_object, "exit",             c_exit);
   mrbc_define_method(0, mrbc_class_object, "_gpio_init",      c_gpio_init);
   mrbc_define_method(0, mrbc_class_object, "_gpio_set_dir",   c_gpio_set_dir);
   mrbc_define_method(0, mrbc_class_object, "_gpio_pull_up",   c_gpio_pull_up);

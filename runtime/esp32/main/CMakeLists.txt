@@ -86,6 +86,10 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
   MRB_BUFFER_SIZE_KB=64
 )
 
+# Hooks into mruby/c (MRBC_ABORT_BY_EXCEPTION) without patching the submodule;
+# see runtime/CMakeLists.txt.
+target_compile_options(${COMPONENT_LIB} PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${PRR_SRC}/mrbc_hooks.h>")
+
 # picoruby-socket C sources include "picoruby.h" and expect picorb_alloc/free;
 # picoruby_compat.h (injected via -include) bridges them to plain mruby/c.
 # PICORB_PLATFORM_POSIX selects the BSD-socket (fd-based) picorb_socket_t.
