@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-14
+
 ### Changed
 
 - **Ctrl+C now raises `Interrupt` in the running script** instead of rebooting the board on the spot, so `ensure` and `rescue Interrupt` run, as they do in CRuby (#11). Once the script has ended, the board reboots as before, so the host side is unchanged. If the script has not ended within about 1 s (it swallows `Interrupt`, e.g. with `rescue Exception`, or is stuck in a long C call), or a second Ctrl+C arrives, it is stopped anyway. The exception is injected the way mruby/c's own `Task#raise` does it, and a task sleeping in the scheduler (`sleep_ms`, `Task`) is woken to take it. `Interrupt < SignalException < Exception` is defined as in CRuby, so a bare `rescue => e` does not swallow Ctrl+C.
