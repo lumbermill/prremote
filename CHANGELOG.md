@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Example (**XIAO ESP32C6**): `examples/xiao_c6/motor_drv8835.rb` drives two DC motors through a DRV8835 in IN/IN mode (AIN1/AIN2/BIN1/BIN2 on D0–D3, 20 kHz PWM), forward and reverse, and stops them in `ensure` on Ctrl+C. Speed uses drive/brake ("slow decay") PWM, one input held high and the other PWM'd, as the DRV8835 datasheet recommends: with drive/coast PWM, small motors only started near 100% duty. The header comments cover the battery wiring, why D7 (GPIO17, pulled up at boot as UART0 RX) must not drive a motor input, and why two motors starting together can just hum on a small pack. On a physical XIAO ESP32C6 with 3 x AA cells, both motors followed 30/60/100% in both directions, and Ctrl+C stopped them, which is the hardware check for the motor case of #11.
+
 ## [0.5.1] - 2026-12-14
 
 ### Changed

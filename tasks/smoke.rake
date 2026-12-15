@@ -131,7 +131,8 @@ module Smoke # rubocop:disable Metrics/ModuleLength -- cohesive task helper; spl
       manual('GPIO: onboard yellow LED (GPIO15) blinks; button (GPIO2) prints "pressed"'),
       eyeball('i2c scan finds a device on D4/D5 (GPIO22/23)', 'run examples/xiao_c6/i2c_scan.rb'),
       eyeball('ntp clock prints synced JST over serial', "run #{ntp_script(board)}", timeout: ntp_seconds),
-      manual('LCD: examples/xiao_c6/lcd_hello.rb (MSP2807) upright 320x240, invert:false madctl:0xE8')
+      manual('LCD: examples/xiao_c6/lcd_hello.rb (MSP2807) upright 320x240, invert:false madctl:0xE8'),
+      manual('Motor: examples/xiao_c6/motor_drv8835.rb runs both DRV8835 motors both ways; Ctrl+C stops them')
     ]
   end
 

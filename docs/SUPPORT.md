@@ -132,6 +132,7 @@ PORT=/dev/tty.usbmodem101 SMOKE_WIFI=wk/wifi.rb rake "smoke[picow]"
 - [ ] `lcd_hello.rb`: MSP2807 が正立 320×240（`invert: false` / `madctl: 0xE8`）
 - [ ] `i2c_scan.rb`: D4/D5 のセンサーが検出される（デフォルトピンも同じ 22/23 になった）
 - [ ] `ntp_clock.rb`: シリアルに JST が出る
+- [ ] `motor_drv8835.rb`: DRV8835（IN/IN、D0〜D3）で 2 つのモータが 30/60/100% で正転・逆転し、Ctrl+C（`prremote reset`）で止まる
 
 ---
 
